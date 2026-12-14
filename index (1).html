@@ -1,0 +1,1139 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chinchón Online — Multijugador con Salas y QR</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    body {
+      background: radial-gradient(circle at top, #1b5e3a 0%, #0d3320 65%, #071c12 100%);
+      min-height: 100vh;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .playing-card {
+      width: 72px;
+      height: 104px;
+      border-radius: 10px;
+      background: #fffbeb;
+      color: #0f172a;
+      border: 2px solid #e2e8f0;
+      box-shadow: 0 6px 14px rgba(0, 0, 0, 0.35);
+      transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+      user-select: none;
+      cursor: pointer;
+    }
+    @media (min-width: 640px) {
+      .playing-card {
+        width: 84px;
+        height: 122px;
+      }
+    }
+    .playing-card:hover {
+      transform: translateY(-6px);
+    }
+    .playing-card.selected {
+      transform: translateY(-14px);
+      border-color: #f59e0b;
+      box-shadow: 0 12px 22px rgba(245, 158, 11, 0.45);
+    }
+    .suit-oros { color: #d97706; }
+    .suit-copas { color: #dc2626; }
+    .suit-espadas { color: #1e3a8a; }
+    .suit-bastos { color: #15803d; }
+    .suit-comodin { color: #7c3aed; }
+  </style>
+</head>
+<body class="p-3 sm:p-6">
+  <div class="max-w-5xl mx-auto">
+    <!-- Encabezado -->
+    <header class="flex flex-wrap items-center justify-between gap-3 mb-6">
+      <div>
+        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-amber-300">
+          🃏 Chinchón Online
+        </h1>
+        <p class="text-xs sm:text-sm text-emerald-100/80">
+          Salas multijugador en tiempo real, reglas configurables y acceso por código QR
+        </p>
+      </div>
+      <div id="connection-badge" class="px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-500/20 border border-amber-400/40 text-amber-200">
+        Configura tu Firebase para multijugador
+      </div>
+    </header>
+
+    <!-- Aviso de configuración Firebase si aún no se completó -->
+    <div id="firebase-warning" class="glass-panel rounded-2xl p-4 mb-6 border-amber-400/50 text-sm text-amber-100">
+      <p class="font-bold text-amber-300 mb-1">⚠️ Falta pegar tu configuración de Firebase</p>
+      <p class="text-xs sm:text-sm text-slate-200">
+        Reemplaza el objeto <code class="bg-black/40 px-1.5 py-0.5 rounded text-amber-300">firebaseConfig</code> dentro de este archivo <code class="bg-black/40 px-1.5 py-0.5 rounded">index.html</code> con las credenciales de tu proyecto en Firebase Console para sincronizar partidas reales entre celulares.
+      </p>
+    </div>
+
+    <!-- Pantalla de Lobby / Crear o Unirse a Sala -->
+    <main id="lobby-screen" class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <!-- Crear Sala y Configurar Reglas -->
+      <section class="glass-panel rounded-2xl p-5 sm:p-6 space-y-4">
+        <h2 class="text-xl font-bold text-white flex items-center gap-2">
+          <span>⚙️</span> Crear Sala y Configurar Reglas
+        </h2>
+
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-emerald-200 mb-1">
+            Tu nombre de jugador
+          </label>
+          <input id="host-name" type="text" placeholder="Ej. Lautaro" maxlength="20"
+            class="w-full px-3.5 py-2 rounded-xl bg-slate-900/90 border border-white/15 text-white focus:outline-none focus:border-amber-400" />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-emerald-200 mb-1">
+              Límite de puntos
+            </label>
+            <select id="rule-point-limit" class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-white/15 text-white focus:outline-none focus:border-amber-400">
+              <option value="50">50 puntos</option>
+              <option value="100" selected>100 puntos</option>
+              <option value="150">150 puntos</option>
+              <option value="200">200 puntos</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-emerald-200 mb-1">
+              Valor de 10, 11 y 12
+            </label>
+            <select id="rule-face-value" class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-white/15 text-white focus:outline-none focus:border-amber-400">
+              <option value="10" selected>Valen 10 puntos cada uno</option>
+              <option value="nominal">Valor nominal (10, 11 y 12)</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-emerald-200 mb-1">
+              Tipo de baraja
+            </label>
+            <select id="rule-deck-size" class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-white/15 text-white focus:outline-none focus:border-amber-400">
+              <option value="40" selected>Española de 40 cartas</option>
+              <option value="48">Española de 48 cartas (con 8 y 9)</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-emerald-200 mb-1">
+              Premio por Chinchón
+            </label>
+            <select id="rule-chinchon-bonus" class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-white/15 text-white focus:outline-none focus:border-amber-400">
+              <option value="win" selected>Gana la partida directo</option>
+              <option value="minus25">-25 puntos en la ronda</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap gap-4 pt-1 text-sm">
+          <label class="inline-flex items-center gap-2 cursor-pointer">
+            <input id="rule-jokers" type="checkbox" class="rounded accent-amber-400 w-4 h-4" />
+            <span>Incluir 2 comodines</span>
+          </label>
+          <label class="inline-flex items-center gap-2 cursor-pointer">
+            <input id="rule-reentry" type="checkbox" checked class="rounded accent-amber-400 w-4 h-4" />
+            <span>Permitir reenganche</span>
+          </label>
+          <label class="inline-flex items-center gap-2 cursor-pointer">
+            <input id="rule-text-chat" type="checkbox" checked class="rounded accent-amber-400 w-4 h-4" />
+            <span>Activar chat de texto</span>
+          </label>
+          <label class="inline-flex items-center gap-2 cursor-pointer">
+            <input id="rule-voice-chat" type="checkbox" class="rounded accent-amber-400 w-4 h-4" />
+            <span>Activar chat de voz (WebRTC)</span>
+          </label>
+        </div>
+
+        <button id="btn-create-room" type="button"
+          class="w-full py-3 rounded-xl font-bold bg-amber-400 hover:bg-amber-300 text-slate-950 transition shadow-lg">
+          Crear Sala y Generar QR
+        </button>
+      </section>
+
+      <!-- Unirse a Sala por Código o QR -->
+      <section class="glass-panel rounded-2xl p-5 sm:p-6 flex flex-col justify-between space-y-5">
+        <div class="space-y-4">
+          <h2 class="text-xl font-bold text-white flex items-center gap-2">
+            <span>🚪</span> Unirse a una Sala
+          </h2>
+
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-emerald-200 mb-1">
+              Tu nombre de jugador
+            </label>
+            <input id="join-name" type="text" placeholder="Ej. Camila" maxlength="20"
+              class="w-full px-3.5 py-2 rounded-xl bg-slate-900/90 border border-white/15 text-white focus:outline-none focus:border-emerald-400" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-emerald-200 mb-1">
+              Código de sala (6 caracteres)
+            </label>
+            <input id="join-code" type="text" placeholder="Ej. ABC123" maxlength="6"
+              class="w-full px-3.5 py-2 rounded-xl bg-slate-900/90 border border-white/15 text-white uppercase tracking-widest font-mono focus:outline-none focus:border-emerald-400" />
+          </div>
+
+          <button id="btn-join-room" type="button"
+            class="w-full py-3 rounded-xl font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition shadow-lg">
+            Entrar a la Sala
+          </button>
+        </div>
+
+        <div class="rounded-xl bg-black/30 p-4 border border-white/10 text-xs text-emerald-100/80 space-y-1">
+          <p class="font-semibold text-amber-300">📱 ¿Cómo entrar con QR?</p>
+          <p>Cuando el anfitrión cree la sala, aparecerá un código QR. Escanéalo con la cámara de tu celular y el código de sala se cargará automáticamente.</p>
+        </div>
+      </section>
+    </main>
+
+    <!-- Sala de Espera y Mesa de Juego -->
+    <section id="room-screen" class="hidden space-y-5">
+      <div class="glass-panel rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row items-center justify-between gap-4">
+        <div class="space-y-1 text-center md:text-left">
+          <div class="flex flex-wrap items-center justify-center md:justify-start gap-2">
+            <span class="text-xs uppercase tracking-wider text-emerald-200">Sala:</span>
+            <span id="room-code-display" class="font-mono text-xl font-extrabold px-2.5 py-0.5 rounded-lg bg-amber-400/20 text-amber-300 border border-amber-400/40">------</span>
+            <button id="btn-copy-link" type="button" class="text-xs px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 transition">
+              Copiar enlace
+            </button>
+          </div>
+          <p id="room-rules-summary" class="text-xs text-slate-300"></p>
+        </div>
+
+        <div class="flex flex-col items-center">
+          <div id="qr-container" class="bg-white p-2 rounded-xl"></div>
+          <span class="text-[11px] text-emerald-200 mt-1">Escanea para unirte</span>
+        </div>
+      </div>
+
+      <!-- Jugadores y Puntajes -->
+      <div class="glass-panel rounded-2xl p-4">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="font-bold text-sm uppercase tracking-wider text-emerald-200">Jugadores en la mesa</h3>
+          <button id="btn-start-game" type="button" class="hidden px-4 py-1.5 rounded-xl text-sm font-bold bg-amber-400 hover:bg-amber-300 text-slate-950 transition">
+            Iniciar partida
+          </button>
+        </div>
+        <div id="players-list" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"></div>
+      </div>
+
+      <!-- Zona Central: Mazo y Pozo -->
+      <div id="table-area" class="glass-panel rounded-2xl p-5 space-y-6">
+        <div class="flex flex-wrap items-center justify-center gap-8">
+          <div class="text-center">
+            <button id="btn-draw-deck" type="button"
+              class="w-20 h-28 sm:w-24 sm:h-32 rounded-xl bg-gradient-to-br from-blue-900 to-indigo-950 border-2 border-amber-300/60 shadow-xl flex flex-col items-center justify-center hover:scale-105 transition">
+              <span class="flex items-center justify-center">${suitSvg("oros", 28)}</span>
+              <span id="deck-count" class="text-xs font-bold text-amber-200 mt-1">0</span>
+            </button>
+            <p class="text-xs text-emerald-200 mt-2">Robar del mazo</p>
+          </div>
+
+          <div class="text-center">
+            <button id="btn-draw-discard" type="button"
+              class="w-20 h-28 sm:w-24 sm:h-32 rounded-xl bg-amber-50 border-2 border-amber-400 text-slate-900 shadow-xl flex flex-col items-center justify-center hover:scale-105 transition">
+              <span id="discard-top" class="text-lg font-extrabold">—</span>
+            </button>
+            <p class="text-xs text-emerald-200 mt-2">Pozo (descarte)</p>
+          </div>
+        </div>
+
+        <!-- Mano del jugador -->
+        <div>
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 class="font-bold text-sm text-white">Tu mano</h3>
+              <p id="hand-eval" class="text-xs text-amber-300">Puntos sueltos: 0</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button id="btn-sort-rank" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/10 hover:bg-white/20">
+                Ordenar por número
+              </button>
+              <button id="btn-sort-suit" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/10 hover:bg-white/20">
+                Ordenar por palo
+              </button>
+              <button id="btn-discard-selected" type="button" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-rose-500 hover:bg-rose-400 text-white">
+                Descartar elegida
+              </button>
+              <button id="btn-close-round" type="button" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-amber-400 hover:bg-amber-300 text-slate-950">
+                Cerrar ronda
+              </button>
+            </div>
+          </div>
+          <div id="player-hand" class="flex flex-wrap items-center justify-center gap-2 sm:gap-3 min-h-[124px]"></div>
+        </div>
+      </div>
+
+      <!-- Chat de Voz y Chat de Texto (según configuración de la sala) -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div id="voice-chat-panel" class="hidden glass-panel rounded-2xl p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-200">🎙️ Chat de voz de la sala</h3>
+            <span id="voice-status-badge" class="text-[11px] px-2 py-0.5 rounded-full bg-white/10 text-slate-200">Micrófono apagado</span>
+          </div>
+          <p class="text-[11px] text-slate-300">
+            Conexión de audio peer-to-peer entre jugadores de esta sala. Requiere permiso de micrófono en HTTPS.
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <button id="btn-toggle-mic" type="button" class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition">
+              Encender micrófono
+            </button>
+            <button id="btn-mute-mic" type="button" disabled class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white/10 hover:bg-white/20 disabled:opacity-40 transition">
+              Silenciar
+            </button>
+          </div>
+          <div id="remote-audio-container" class="hidden"></div>
+          <div id="voice-peers" class="text-xs text-emerald-200/90 space-y-1"></div>
+        </div>
+
+        <div id="text-chat-panel" class="hidden glass-panel rounded-2xl p-4 flex flex-col justify-between space-y-3">
+          <div>
+            <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-200 mb-2">💬 Chat de texto</h3>
+            <ul id="chat-messages" class="text-xs text-slate-200 space-y-1.5 max-h-36 overflow-y-auto pr-1"></ul>
+          </div>
+          <form id="chat-form" class="flex gap-2">
+            <input id="chat-input" type="text" placeholder="Escribe un mensaje..." maxlength="180"
+              class="flex-1 px-3 py-1.5 rounded-xl bg-slate-900/90 border border-white/15 text-xs text-white focus:outline-none focus:border-amber-400" />
+            <button type="submit" class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-amber-400 hover:bg-amber-300 text-slate-950 transition">
+              Enviar
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Registro de eventos -->
+      <div class="glass-panel rounded-2xl p-4">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-200 mb-2">Registro de partida</h3>
+        <ul id="game-log" class="text-xs text-slate-300 space-y-1 max-h-32 overflow-y-auto"></ul>
+      </div>
+    </section>
+  </div>
+
+  <!-- SDK de Firebase vía etiqueta <script> (compatibles con GitHub Pages sin npm) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+  <script>
+    // Configuración de Firebase del proyecto chinchon-online-46774:
+    const firebaseConfig = {
+      apiKey: "AIzaSyDF7SXC2QJIE8TEO-mQ-DAVOy-dgXQzS90",
+      authDomain: "chinchon-online-46774.firebaseapp.com",
+      projectId: "chinchon-online-46774",
+      storageBucket: "chinchon-online-46774.firebasestorage.app",
+      messagingSenderId: "149821602595",
+      appId: "1:149821602595:web:e059701b83d4f7bd816a96"
+    };
+
+    const isConfigured = firebaseConfig.apiKey && !firebaseConfig.apiKey.startsWith("TU_");
+    let db = null;
+    let auth = null;
+    let userId = "local-" + Math.random().toString(36).slice(2, 8);
+    let currentRoomCode = null;
+    let unsubscribeRoom = null;
+    let selectedCardIndex = null;
+    let localHand = [];
+    let latestRoomData = null;
+
+    if (isConfigured) {
+      firebase.initializeApp(firebaseConfig);
+      auth = firebase.auth();
+      db = firebase.firestore();
+      document.getElementById("firebase-warning").classList.add("hidden");
+      const badge = document.getElementById("connection-badge");
+      badge.textContent = "Conectando a Firebase...";
+      auth.signInAnonymously().then((cred) => {
+        userId = cred.user.uid;
+        badge.textContent = "En línea · Multijugador activo";
+        badge.className = "px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-500/20 border border-emerald-400/40 text-emerald-200";
+      }).catch((err) => {
+        badge.textContent = "Error de autenticación Firebase";
+        console.error(err);
+      });
+    }
+
+    // Autocompletar código si viene en la URL (?room=CODIGO) desde un QR
+    const urlParams = new URLSearchParams(window.location.search);
+    const roomFromUrl = urlParams.get("room");
+    if (roomFromUrl) {
+      document.getElementById("join-code").value = roomFromUrl.toUpperCase().slice(0, 6);
+    }
+
+    const SUITS = [
+      { id: "oros", label: "Oros", cls: "suit-oros", color: "#d97706" },
+      { id: "copas", label: "Copas", cls: "suit-copas", color: "#dc2626" },
+      { id: "espadas", label: "Espadas", cls: "suit-espadas", color: "#1e3a8a" },
+      { id: "bastos", label: "Bastos", cls: "suit-bastos", color: "#15803d" }
+    ];
+
+    function suitSvg(suitId, size = 28) {
+      if (suitId === "oros") {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <circle cx="32" cy="32" r="24" fill="#fbbf24" stroke="#b45309" stroke-width="4"/>
+          <circle cx="32" cy="32" r="16" fill="none" stroke="#d97706" stroke-width="2.5" stroke-dasharray="5 4"/>
+          <circle cx="32" cy="32" r="6" fill="#fef3c7" stroke="#b45309" stroke-width="2.5"/>
+        </svg>`;
+      }
+      if (suitId === "copas") {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <path d="M18 14 H46 V24 C46 33 40 38 32 38 C24 38 18 33 18 24 Z" fill="#ef4444" stroke="#991b1b" stroke-width="3.5"/>
+          <path d="M18 19 H12 C12 26 15 29 19 29" stroke="#dc2626" stroke-width="3" fill="none"/>
+          <path d="M46 19 H52 C52 26 49 29 45 29" stroke="#dc2626" stroke-width="3" fill="none"/>
+          <rect x="29" y="38" width="6" height="12" fill="#b91c1c"/>
+          <rect x="20" y="50" width="24" height="5" rx="2" fill="#991b1b"/>
+        </svg>`;
+      }
+      if (suitId === "espadas") {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <path d="M32 8 L37 22 L35 22 L35 44 L45 46 L45 50 L35 50 L35 57 L29 57 L29 50 L19 50 L19 46 L29 44 L29 22 L27 22 Z" fill="#2563eb" stroke="#1e3a8a" stroke-width="2.8" stroke-linejoin="round"/>
+        </svg>`;
+      }
+      if (suitId === "bastos") {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <path d="M26 12 C22 18 25 25 32 28 C39 25 42 18 38 12 C35 16 33 17 32 17 C31 17 29 16 26 12 Z" fill="#16a34a" stroke="#14532d" stroke-width="2.5"/>
+          <path d="M29 27 L35 27 L37 54 L27 54 Z" fill="#65a30d" stroke="#14532d" stroke-width="2.8"/>
+          <circle cx="32" cy="36" r="2.2" fill="#14532d"/>
+          <circle cx="32" cy="45" r="2.2" fill="#14532d"/>
+        </svg>`;
+      }
+      return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+        <polygon points="32,8 39,24 56,26 43,38 47,55 32,46 17,55 21,38 8,26 25,24" fill="#8b5cf6" stroke="#4c1d95" stroke-width="3"/>
+      </svg>`;
+    }
+
+    function formatCardShort(card) {
+      if (!card) return "Vacío";
+      if (card.isJoker) return "★ COM";
+      const labels = { oro: "O", oros: "O", copas: "C", espadas: "E", bastos: "B" };
+      return `${card.rank} ${labels[card.suit] || card.suit[0].toUpperCase()}`;
+    }
+
+    function buildDeck(rules) {
+      const ranks = rules.deckSize === 48
+        ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        : [1, 2, 3, 4, 5, 6, 7, 10, 11, 12];
+      const deck = [];
+      for (const s of SUITS) {
+        for (const r of ranks) {
+          deck.push({ id: `${s.id}-${r}-${Math.random().toString(36).slice(2, 6)}`, suit: s.id, rank: r, isJoker: false });
+        }
+      }
+      if (rules.jokers) {
+        deck.push({ id: "joker-1", suit: "comodin", rank: 0, isJoker: true });
+        deck.push({ id: "joker-2", suit: "comodin", rank: 0, isJoker: true });
+      }
+      for (let i = deck.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [deck[i], deck[j]] = [deck[j], deck[i]];
+      }
+      return deck;
+    }
+
+    function cardPoints(card, rules) {
+      if (card.isJoker) return 0;
+      if (card.rank >= 10) return rules.faceValue === "10" ? 10 : card.rank;
+      return card.rank;
+    }
+
+    function evaluateDeadwood(hand, rules) {
+      // Calcula puntos sueltos básicos agrupando posibles piernas (mismo número) o escaleras (mismo palo consecutivos)
+      const used = new Set();
+      // Piernas de 3 o 4
+      const byRank = {};
+      hand.forEach((c, idx) => {
+        if (!c.isJoker) {
+          byRank[c.rank] = byRank[c.rank] || [];
+          byRank[c.rank].push(idx);
+        }
+      });
+      for (const r of Object.keys(byRank)) {
+        if (byRank[r].length >= 3) {
+          byRank[r].forEach((idx) => used.add(idx));
+        }
+      }
+      // Escaleras de 3+ mismo palo
+      const bySuit = {};
+      hand.forEach((c, idx) => {
+        if (!c.isJoker && !used.has(idx)) {
+          bySuit[c.suit] = bySuit[c.suit] || [];
+          bySuit[c.suit].push({ idx, rank: c.rank });
+        }
+      });
+      for (const s of Object.keys(bySuit)) {
+        const arr = bySuit[s].sort((a, b) => a.rank - b.rank);
+        let run = [arr[0]];
+        for (let i = 1; i <= arr.length; i++) {
+          if (i < arr.length && arr[i].rank === arr[i - 1].rank + 1) {
+            run.push(arr[i]);
+          } else {
+            if (run.length >= 3) {
+              run.forEach((item) => used.add(item.idx));
+            }
+            run = i < arr.length ? [arr[i]] : [];
+          }
+        }
+      }
+      let deadwood = 0;
+      hand.forEach((c, idx) => {
+        if (!used.has(idx)) deadwood += cardPoints(c, rules);
+      });
+      return { deadwood, meldCount: used.size };
+    }
+
+    function renderCard(card, index, selected, rules, isJustDrawn = false) {
+      const div = document.createElement("div");
+      div.className = `playing-card p-2 flex flex-col justify-between relative ${selected ? "selected" : ""} ${isJustDrawn ? "ring-2 ring-emerald-400" : ""}`;
+      if (card.isJoker) {
+        div.innerHTML = `
+          <div class="flex items-center justify-between text-[10px] sm:text-xs font-extrabold suit-comodin">
+            <span>COM</span>
+            ${isJustDrawn ? `<span class="px-1 rounded bg-emerald-500 text-slate-950 text-[9px]">NUEVA</span>` : ""}
+          </div>
+          <div class="flex items-center justify-center">${suitSvg("comodin", 34)}</div>
+          <div class="text-[10px] text-center font-bold text-slate-600">${cardPoints(card, rules)} pts</div>
+        `;
+      } else {
+        const suitObj = SUITS.find((s) => s.id === card.suit) || SUITS[0];
+        const rankLabel = String(card.rank);
+        div.innerHTML = `
+          <div class="flex items-center justify-between text-xs sm:text-sm font-extrabold ${suitObj.cls}">
+            <span>${rankLabel}</span>
+            ${isJustDrawn ? `<span class="px-1 rounded bg-emerald-500 text-slate-950 text-[9px]">NUEVA</span>` : suitSvg(suitObj.id, 16)}
+          </div>
+          <div class="flex items-center justify-center">${suitSvg(suitObj.id, 34)}</div>
+          <div class="text-[10px] text-right font-semibold text-slate-500">${cardPoints(card, rules)} pts</div>
+        `;
+      }
+      div.addEventListener("click", () => {
+        selectedCardIndex = selectedCardIndex === index ? null : index;
+        renderHand();
+      });
+      return div;
+    }
+
+    function renderHand() {
+      const rules = latestRoomData?.rules || { pointLimit: 100, faceValue: "10", deckSize: 40 };
+      const justDrawnId = latestRoomData?.justDrawnCardId || null;
+      const container = document.getElementById("player-hand");
+      container.innerHTML = "";
+      localHand.forEach((card, idx) => {
+        const isJustDrawn = Boolean(justDrawnId && card.id === justDrawnId);
+        container.appendChild(renderCard(card, idx, selectedCardIndex === idx, rules, isJustDrawn));
+      });
+      const evalRes = evaluateDeadwood(localHand, rules);
+      const players = latestRoomData?.players || [];
+      const currentPlayer = players[latestRoomData?.turnIndex ?? 0];
+      const isMyTurn = latestRoomData?.status === "playing" && currentPlayer?.id === userId;
+      const phase = latestRoomData?.turnPhase || "draw";
+      let turnHint = "Esperando turno...";
+      if (latestRoomData?.status !== "playing") {
+        turnHint = "Partida en espera o ronda finalizada";
+      } else if (!isMyTurn) {
+        turnHint = `Turno de ${currentPlayer?.name || "otro jugador"}`;
+      } else if (phase === "draw") {
+        turnHint = "Tu turno: roba 1 sola carta del mazo o del pozo";
+      } else {
+        turnHint = "Tu turno: elige qué carta descartar (puedes tirar la robada marcada en verde o cualquiera de tu mano)";
+      }
+      document.getElementById("hand-eval").textContent =
+        `${turnHint} · Puntos sueltos estimados: ${evalRes.deadwood} · Cartas ligadas: ${evalRes.meldCount}`;
+    }
+
+    function generateRoomCode() {
+      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      let code = "";
+      for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+      return code;
+    }
+
+    function renderQRCode(code) {
+      const qrEl = document.getElementById("qr-container");
+      qrEl.innerHTML = "";
+      const baseUrl = `${window.location.origin}${window.location.pathname}?room=${code}`;
+      new QRCode(qrEl, {
+        text: baseUrl,
+        width: 108,
+        height: 108,
+        correctLevel: QRCode.CorrectLevel.M
+      });
+    }
+
+    async function appendLog(code, text) {
+      if (!db || !code) return;
+      const ref = db.collection("rooms").doc(code);
+      await ref.update({
+        logs: firebase.firestore.FieldValue.arrayUnion(`${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} — ${text}`)
+      });
+    }
+
+    function subscribeToRoom(code) {
+      if (unsubscribeRoom) unsubscribeRoom();
+      currentRoomCode = code;
+      document.getElementById("lobby-screen").classList.add("hidden");
+      document.getElementById("room-screen").classList.remove("hidden");
+      document.getElementById("room-code-display").textContent = code;
+      renderQRCode(code);
+
+      unsubscribeRoom = db.collection("rooms").doc(code).onSnapshot((snap) => {
+        if (!snap.exists) return;
+        const data = snap.data();
+        latestRoomData = data;
+        const r = data.rules;
+        const chatTags = [
+          r.textChat !== false ? "Chat texto: ON" : "Chat texto: OFF",
+          r.voiceChat ? "Chat voz: ON" : "Chat voz: OFF"
+        ].join(" · ");
+        document.getElementById("room-rules-summary").textContent =
+          `Límite: ${r.pointLimit} pts · Figuras: ${r.faceValue === "10" ? "10 pts" : "nominal"} · Baraja: ${r.deckSize} cartas${r.jokers ? " + comodines" : ""} · Chinchón: ${r.chinchonBonus === "win" ? "gana directo" : "-25 pts"} · ${chatTags}`;
+
+        const textPanel = document.getElementById("text-chat-panel");
+        if (r.textChat !== false) {
+          textPanel.classList.remove("hidden");
+          const msgList = document.getElementById("chat-messages");
+          msgList.innerHTML = "";
+          (data.messages || []).slice(-30).forEach((m) => {
+            const li = document.createElement("li");
+            li.className = "bg-slate-900/70 rounded-lg px-2.5 py-1 border border-white/5";
+            li.innerHTML = `<span class="font-bold text-amber-300">${escapeHtml(m.sender || "Jugador")}:</span> <span class="text-slate-100">${escapeHtml(m.text || "")}</span>`;
+            msgList.appendChild(li);
+          });
+          msgList.scrollTop = msgList.scrollHeight;
+        } else {
+          textPanel.classList.add("hidden");
+        }
+
+        const voicePanel = document.getElementById("voice-chat-panel");
+        if (r.voiceChat) {
+          voicePanel.classList.remove("hidden");
+          handleVoiceSnapshot(data);
+        } else {
+          voicePanel.classList.add("hidden");
+          stopVoiceChat();
+        }
+
+        const playersList = document.getElementById("players-list");
+        playersList.innerHTML = "";
+        const players = data.players || [];
+        players.forEach((p, i) => {
+          const isTurn = data.status === "playing" && data.turnIndex === i;
+          const card = document.createElement("div");
+          card.className = `p-2.5 rounded-xl border ${isTurn ? "bg-amber-400/20 border-amber-400" : "bg-slate-900/70 border-white/10"}`;
+          card.innerHTML = `
+            <div class="font-bold text-sm truncate">${p.name} ${p.id === data.hostId ? "👑" : ""}</div>
+            <div class="text-xs text-emerald-200">${p.score || 0} / ${r.pointLimit} pts</div>
+            <div class="text-[11px] text-amber-300">${isTurn ? "Su turno" : `${(data.hands?.[p.id] || []).length} cartas`}</div>
+          `;
+          playersList.appendChild(card);
+        });
+
+        const startBtn = document.getElementById("btn-start-game");
+        if (data.hostId === userId && data.status !== "playing") {
+          startBtn.classList.remove("hidden");
+        } else {
+          startBtn.classList.add("hidden");
+        }
+
+        document.getElementById("deck-count").textContent = (data.deck || []).length;
+        const discard = data.discard || [];
+        const topDiscard = discard[discard.length - 1];
+        const discardEl = document.getElementById("discard-top");
+        if (!topDiscard) {
+          discardEl.innerHTML = `<span class="text-sm font-bold text-slate-500">Vacío</span>`;
+        } else if (topDiscard.isJoker) {
+          discardEl.innerHTML = `<div class="flex flex-col items-center gap-0.5">${suitSvg("comodin", 26)}<span class="text-xs font-extrabold suit-comodin">COM</span></div>`;
+        } else {
+          const sObj = SUITS.find((s) => s.id === topDiscard.suit) || SUITS[0];
+          discardEl.innerHTML = `<div class="flex flex-col items-center gap-0.5 ${sObj.cls}"><span class="text-base font-extrabold">${topDiscard.rank}</span>${suitSvg(sObj.id, 24)}</div>`;
+        }
+
+        if (data.hands && data.hands[userId]) {
+          localHand = data.hands[userId];
+          renderHand();
+        }
+
+        const logEl = document.getElementById("game-log");
+        logEl.innerHTML = "";
+        (data.logs || []).slice(-12).reverse().forEach((entry) => {
+          const li = document.createElement("li");
+          li.textContent = entry;
+          logEl.appendChild(li);
+        });
+      });
+    }
+
+    document.getElementById("btn-create-room").addEventListener("click", async () => {
+      if (!isConfigured || !db) {
+        alert("Primero pega tu configuración de Firebase en el código index.html.");
+        return;
+      }
+      const name = (document.getElementById("host-name").value || "").trim() || "Anfitrión";
+      const rules = {
+        pointLimit: Number(document.getElementById("rule-point-limit").value),
+        faceValue: document.getElementById("rule-face-value").value,
+        deckSize: Number(document.getElementById("rule-deck-size").value),
+        chinchonBonus: document.getElementById("rule-chinchon-bonus").value,
+        jokers: document.getElementById("rule-jokers").checked,
+        reentry: document.getElementById("rule-reentry").checked,
+        textChat: document.getElementById("rule-text-chat").checked,
+        voiceChat: document.getElementById("rule-voice-chat").checked
+      };
+      const code = generateRoomCode();
+      await db.collection("rooms").doc(code).set({
+        code,
+        hostId: userId,
+        status: "lobby",
+        rules,
+        players: [{ id: userId, name, score: 0 }],
+        deck: [],
+        discard: [],
+        hands: {},
+        turnIndex: 0,
+        turnPhase: "draw",
+        justDrawnCardId: null,
+        messages: [],
+        voiceSignals: [],
+        logs: [`Sala ${code} creada por ${name}.`]
+      });
+      subscribeToRoom(code);
+    });
+
+    document.getElementById("btn-join-room").addEventListener("click", async () => {
+      if (!isConfigured || !db) {
+        alert("Primero pega tu configuración de Firebase en el código index.html.");
+        return;
+      }
+      const name = (document.getElementById("join-name").value || "").trim() || "Jugador";
+      const code = (document.getElementById("join-code").value || "").trim().toUpperCase();
+      if (code.length < 4) {
+        alert("Ingresa un código de sala válido.");
+        return;
+      }
+      const ref = db.collection("rooms").doc(code);
+      const snap = await ref.get();
+      if (!snap.exists) {
+        alert("No existe una sala con ese código.");
+        return;
+      }
+      const data = snap.data();
+      const players = data.players || [];
+      if (!players.some((p) => p.id === userId)) {
+        players.push({ id: userId, name, score: 0 });
+        await ref.update({
+          players,
+          logs: firebase.firestore.FieldValue.arrayUnion(`${name} se unió a la sala.`)
+        });
+      }
+      subscribeToRoom(code);
+    });
+
+    document.getElementById("btn-start-game").addEventListener("click", async () => {
+      if (!db || !currentRoomCode || !latestRoomData) return;
+      const players = latestRoomData.players || [];
+      if (players.length < 2) {
+        alert("Necesitas al menos 2 jugadores en la sala para iniciar.");
+        return;
+      }
+      const deck = buildDeck(latestRoomData.rules);
+      const hands = {};
+      for (const p of players) {
+        hands[p.id] = deck.splice(0, 7);
+      }
+      const firstDiscard = deck.splice(0, 1);
+      await db.collection("rooms").doc(currentRoomCode).update({
+        status: "playing",
+        deck,
+        discard: firstDiscard,
+        hands,
+        turnIndex: 0,
+        turnPhase: "draw",
+        justDrawnCardId: null,
+        logs: firebase.firestore.FieldValue.arrayUnion(`¡Partida iniciada! Turno de ${players[0].name} (roba 1 carta).`)
+      });
+    });
+
+    let isProcessingMove = false;
+
+    document.getElementById("btn-draw-deck").addEventListener("click", async () => {
+      if (!db || !currentRoomCode || !latestRoomData || isProcessingMove) return;
+      if (latestRoomData.status !== "playing") {
+        alert("La partida no está activa.");
+        return;
+      }
+      const players = latestRoomData.players || [];
+      const currentPlayer = players[latestRoomData.turnIndex];
+      if (!currentPlayer || currentPlayer.id !== userId) {
+        alert("Aún no es tu turno.");
+        return;
+      }
+      if ((latestRoomData.turnPhase || "draw") !== "draw") {
+        alert("Ya robaste 1 carta en este turno. Ahora elige una carta de tu mano para descartar.");
+        return;
+      }
+      const deck = [...(latestRoomData.deck || [])];
+      if (!deck.length) {
+        alert("El mazo está vacío.");
+        return;
+      }
+      isProcessingMove = true;
+      try {
+        const drawn = deck.shift();
+        const hands = { ...(latestRoomData.hands || {}) };
+        const updatedHand = [...(hands[userId] || []), drawn];
+        hands[userId] = updatedHand;
+        selectedCardIndex = updatedHand.length - 1;
+        await db.collection("rooms").doc(currentRoomCode).update({
+          deck,
+          hands,
+          turnPhase: "discard",
+          justDrawnCardId: drawn.id
+        });
+        await appendLog(currentRoomCode, `${currentPlayer.name} robó 1 carta del mazo y debe descartar una.`);
+      } finally {
+        isProcessingMove = false;
+      }
+    });
+
+    document.getElementById("btn-draw-discard").addEventListener("click", async () => {
+      if (!db || !currentRoomCode || !latestRoomData || isProcessingMove) return;
+      if (latestRoomData.status !== "playing") {
+        alert("La partida no está activa.");
+        return;
+      }
+      const players = latestRoomData.players || [];
+      const currentPlayer = players[latestRoomData.turnIndex];
+      if (!currentPlayer || currentPlayer.id !== userId) {
+        alert("Aún no es tu turno.");
+        return;
+      }
+      if ((latestRoomData.turnPhase || "draw") !== "draw") {
+        alert("Ya robaste 1 carta en este turno. Ahora elige una carta de tu mano para descartar.");
+        return;
+      }
+      const discard = [...(latestRoomData.discard || [])];
+      if (!discard.length) {
+        alert("El pozo está vacío.");
+        return;
+      }
+      isProcessingMove = true;
+      try {
+        const drawn = discard.pop();
+        const hands = { ...(latestRoomData.hands || {}) };
+        const updatedHand = [...(hands[userId] || []), drawn];
+        hands[userId] = updatedHand;
+        selectedCardIndex = updatedHand.length - 1;
+        await db.collection("rooms").doc(currentRoomCode).update({
+          discard,
+          hands,
+          turnPhase: "discard",
+          justDrawnCardId: drawn.id
+        });
+        await appendLog(currentRoomCode, `${currentPlayer.name} robó 1 carta del pozo y debe descartar una.`);
+      } finally {
+        isProcessingMove = false;
+      }
+    });
+
+    document.getElementById("btn-discard-selected").addEventListener("click", async () => {
+      if (!db || !currentRoomCode || !latestRoomData || isProcessingMove) return;
+      if (latestRoomData.status !== "playing") {
+        alert("La partida no está activa.");
+        return;
+      }
+      const players = latestRoomData.players || [];
+      const currentPlayer = players[latestRoomData.turnIndex];
+      if (!currentPlayer || currentPlayer.id !== userId) {
+        alert("Solo puedes descartar en tu turno.");
+        return;
+      }
+      if ((latestRoomData.turnPhase || "draw") !== "discard") {
+        alert("Primero debes robar 1 carta del mazo o del pozo antes de descartar.");
+        return;
+      }
+      if (selectedCardIndex === null || selectedCardIndex < 0 || selectedCardIndex >= localHand.length) {
+        alert("Selecciona primero una carta de tu mano (puedes elegir la recién robada marcada en verde o cualquier otra).");
+        return;
+      }
+      isProcessingMove = true;
+      try {
+        const nextHand = [...localHand];
+        const [removed] = nextHand.splice(selectedCardIndex, 1);
+        selectedCardIndex = null;
+        const discard = [...(latestRoomData.discard || []), removed];
+        const hands = { ...(latestRoomData.hands || {}), [userId]: nextHand };
+        const nextTurn = (latestRoomData.turnIndex + 1) % players.length;
+        await db.collection("rooms").doc(currentRoomCode).update({
+          discard,
+          hands,
+          turnIndex: nextTurn,
+          turnPhase: "draw",
+          justDrawnCardId: null,
+          logs: firebase.firestore.FieldValue.arrayUnion(`${currentPlayer.name} descartó ${formatCardShort(removed)}. Turno de ${players[nextTurn].name}.`)
+        });
+      } finally {
+        isProcessingMove = false;
+      }
+    });
+
+    document.getElementById("btn-sort-rank").addEventListener("click", () => {
+      localHand.sort((a, b) => a.rank - b.rank);
+      selectedCardIndex = null;
+      renderHand();
+    });
+
+    document.getElementById("btn-sort-suit").addEventListener("click", () => {
+      localHand.sort((a, b) => a.suit.localeCompare(b.suit) || a.rank - b.rank);
+      selectedCardIndex = null;
+      renderHand();
+    });
+
+    document.getElementById("btn-close-round").addEventListener("click", async () => {
+      if (!db || !currentRoomCode || !latestRoomData) return;
+      const rules = latestRoomData.rules;
+      const { deadwood } = evaluateDeadwood(localHand, rules);
+      if (deadwood > 5) {
+        alert(`Necesitas tener 5 puntos sueltos o menos para cerrar. Actualmente tienes ${deadwood}.`);
+        return;
+      }
+      const players = [...(latestRoomData.players || [])];
+      const hands = latestRoomData.hands || {};
+      const me = players.find((p) => p.id === userId);
+      for (const p of players) {
+        const pts = p.id === userId ? deadwood : evaluateDeadwood(hands[p.id] || [], rules).deadwood;
+        p.score = (p.score || 0) + pts;
+      }
+      await db.collection("rooms").doc(currentRoomCode).update({
+        players,
+        status: "round_ended",
+        logs: firebase.firestore.FieldValue.arrayUnion(`${me?.name || "Un jugador"} cerró la ronda con ${deadwood} puntos sueltos.`)
+      });
+    });
+
+    document.getElementById("btn-copy-link").addEventListener("click", () => {
+      if (!currentRoomCode) return;
+      const url = `${window.location.origin}${window.location.pathname}?room=${currentRoomCode}`;
+      navigator.clipboard?.writeText(url);
+      alert("Enlace de la sala copiado al portapapeles.");
+    });
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function getMyPlayerName() {
+      const found = (latestRoomData?.players || []).find((p) => p.id === userId);
+      if (found?.name) return found.name;
+      return (document.getElementById("host-name").value || document.getElementById("join-name").value || "Jugador").trim() || "Jugador";
+    }
+
+    document.getElementById("chat-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!db || !currentRoomCode || !latestRoomData?.rules?.textChat) return;
+      const input = document.getElementById("chat-input");
+      const text = (input.value || "").trim();
+      if (!text) return;
+      input.value = "";
+      await db.collection("rooms").doc(currentRoomCode).update({
+        messages: firebase.firestore.FieldValue.arrayUnion({
+          senderId: userId,
+          sender: getMyPlayerName(),
+          text,
+          ts: Date.now()
+        })
+      });
+    });
+
+    // WebRTC Voice Chat via Firestore signaling
+    let localStream = null;
+    let isMicEnabled = false;
+    let isMicMuted = false;
+    const peerConnections = {};
+    const processedSignalIds = new Set();
+
+    const rtcConfig = {
+      iceServers: [{ urls: "stun:stun.l.google.com:19302" }]
+    };
+
+    function updateVoiceUI(players = []) {
+      const toggleBtn = document.getElementById("btn-toggle-mic");
+      const muteBtn = document.getElementById("btn-mute-mic");
+      const badge = document.getElementById("voice-status-badge");
+      const peersEl = document.getElementById("voice-peers");
+
+      if (!isMicEnabled) {
+        toggleBtn.textContent = "Encender micrófono";
+        toggleBtn.className = "px-3.5 py-1.5 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition";
+        muteBtn.disabled = true;
+        muteBtn.textContent = "Silenciar";
+        badge.textContent = "Micrófono apagado";
+        badge.className = "text-[11px] px-2 py-0.5 rounded-full bg-white/10 text-slate-200";
+      } else {
+        toggleBtn.textContent = "Apagar micrófono";
+        toggleBtn.className = "px-3.5 py-1.5 rounded-xl text-xs font-bold bg-rose-500 hover:bg-rose-400 text-white transition";
+        muteBtn.disabled = false;
+        muteBtn.textContent = isMicMuted ? "Activar audio" : "Silenciar";
+        badge.textContent = isMicMuted ? "Silenciado" : "En llamada de voz";
+        badge.className = "text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/40";
+      }
+
+      const activeIds = Object.keys(peerConnections);
+      if (!activeIds.length) {
+        peersEl.textContent = "Sin conexiones de voz activas aún.";
+      } else {
+        const names = activeIds.map((pid) => players.find((p) => p.id === pid)?.name || pid.slice(0, 6));
+        peersEl.textContent = `Conectado por voz con: ${names.join(", ")}`;
+      }
+    }
+
+    async function sendVoiceSignal(targetId, payload) {
+      if (!db || !currentRoomCode) return;
+      const sigId = `${userId}-${targetId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      processedSignalIds.add(sigId);
+      await db.collection("rooms").doc(currentRoomCode).update({
+        voiceSignals: firebase.firestore.FieldValue.arrayUnion({
+          id: sigId,
+          from: userId,
+          to: targetId,
+          ...payload
+        })
+      });
+    }
+
+    async function createPeerConnection(remoteId, isCaller) {
+      if (peerConnections[remoteId]) return peerConnections[remoteId];
+      const pc = new RTCPeerConnection(rtcConfig);
+      peerConnections[remoteId] = pc;
+
+      if (localStream) {
+        localStream.getTracks().forEach((track) => pc.addTrack(track, localStream));
+      }
+
+      pc.ontrack = (event) => {
+        const container = document.getElementById("remote-audio-container");
+        let audio = document.getElementById(`audio-${remoteId}`);
+        if (!audio) {
+          audio = document.createElement("audio");
+          audio.id = `audio-${remoteId}`;
+          audio.autoplay = true;
+          audio.playsInline = true;
+          container.appendChild(audio);
+        }
+        audio.srcObject = event.streams[0];
+        audio.play().catch(() => {});
+      };
+
+      pc.onicecandidate = async (event) => {
+        if (event.candidate) {
+          await sendVoiceSignal(remoteId, { type: "candidate", candidate: event.candidate.toJSON() });
+        }
+      };
+
+      pc.onconnectionstatechange = () => {
+        if (pc.connectionState === "disconnected" || pc.connectionState === "failed" || pc.connectionState === "closed") {
+          delete peerConnections[remoteId];
+          const el = document.getElementById(`audio-${remoteId}`);
+          if (el) el.remove();
+          updateVoiceUI(latestRoomData?.players || []);
+        }
+      };
+
+      if (isCaller) {
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        await sendVoiceSignal(remoteId, { type: "offer", sdp: offer });
+      }
+
+      updateVoiceUI(latestRoomData?.players || []);
+      return pc;
+    }
+
+    async function handleVoiceSnapshot(data) {
+      const signals = data.voiceSignals || [];
+      for (const sig of signals) {
+        if (!sig || !sig.id || processedSignalIds.has(sig.id)) continue;
+        if (sig.to !== userId) continue;
+        processedSignalIds.add(sig.id);
+
+        if (sig.type === "offer") {
+          const pc = await createPeerConnection(sig.from, false);
+          await pc.setRemoteDescription(new RTCSessionDescription(sig.sdp));
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          await sendVoiceSignal(sig.from, { type: "answer", sdp: answer });
+        } else if (sig.type === "answer") {
+          const pc = peerConnections[sig.from];
+          if (pc && pc.signalingState !== "stable") {
+            await pc.setRemoteDescription(new RTCSessionDescription(sig.sdp));
+          }
+        } else if (sig.type === "candidate" && sig.candidate) {
+          const pc = peerConnections[sig.from] || await createPeerConnection(sig.from, false);
+          try {
+            await pc.addIceCandidate(new RTCIceCandidate(sig.candidate));
+          } catch (err) {
+            console.warn("Error agregando ICE candidate:", err);
+          }
+        }
+      }
+      updateVoiceUI(data.players || []);
+    }
+
+    function stopVoiceChat() {
+      Object.values(peerConnections).forEach((pc) => pc.close());
+      for (const k of Object.keys(peerConnections)) delete peerConnections[k];
+      if (localStream) {
+        localStream.getTracks().forEach((t) => t.stop());
+        localStream = null;
+      }
+      isMicEnabled = false;
+      isMicMuted = false;
+      document.getElementById("remote-audio-container").innerHTML = "";
+      updateVoiceUI([]);
+    }
+
+    document.getElementById("btn-toggle-mic").addEventListener("click", async () => {
+      if (!latestRoomData?.rules?.voiceChat) return;
+      if (!isMicEnabled) {
+        try {
+          localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+          isMicEnabled = true;
+          isMicMuted = false;
+          const others = (latestRoomData.players || []).filter((p) => p.id !== userId);
+          for (const p of others) {
+            await createPeerConnection(p.id, true);
+          }
+          updateVoiceUI(latestRoomData.players || []);
+        } catch (err) {
+          alert("No se pudo acceder al micrófono. Revisa los permisos del navegador en HTTPS.");
+          console.error(err);
+        }
+      } else {
+        stopVoiceChat();
+      }
+    });
+
+    document.getElementById("btn-mute-mic").addEventListener("click", () => {
+      if (!localStream || !isMicEnabled) return;
+      isMicMuted = !isMicMuted;
+      localStream.getAudioTracks().forEach((t) => {
+        t.enabled = !isMicMuted;
+      });
+      updateVoiceUI(latestRoomData?.players || []);
+    });
+
+  </script>
+</body>
+</html>
