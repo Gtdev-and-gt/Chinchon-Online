@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Contador de Puntos con Reenganche</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --danger: #ef4444;
+      --success: #22c55e;
+      --warning: #f59e0b;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      padding: 20px;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+    }
+    .container {
+      width: 100%;
+      max-width: 650px;
+      background: var(--card);
+      padding: 24px;
+      border-radius: 16px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+    }
+    h1 { margin-top: 0; font-size: 1.5rem; text-align: center; color: var(--accent); }
+    .setup-group { display: flex; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+    input, button {
+      padding: 10px 14px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      font-size: 1rem;
+    }
+    input { background: #0f172a; color: var(--text); flex: 1; }
+    button {
+      background: var(--accent);
+      color: #0f172a;
+      font-weight: 700;
+      border: none;
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+    button:hover { opacity: 0.9; }
+    button.danger { background: var(--danger); color: white; }
+    button.success { background: var(--success); color: #052e16; }
+    button.secondary { background: #334155; color: var(--text); }
+    .player-list { list-style: none; padding: 0; margin: 16px 0; }
+    .player-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #0f172a;
+      padding: 12px 16px;
+      border-radius: 10px;
+      margin-bottom: 8px;
+      border-left: 4px solid var(--accent);
+    }
+    .player-item.eliminated {
+      opacity: 0.55;
+      border-left-color: var(--danger);
+      text-decoration: line-through;
+    }
+    .round-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      gap: 12px;
+    }
+    .round-row label { flex: 1; font-weight: 600; }
+    .round-row input { max-width: 120px; text-align: right; }
+    .hidden { display: none !important; }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.75);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 50;
+    }
+    .modal {
+      background: var(--card);
+      padding: 24px;
+      border-radius: 16px;
+      max-width: 440px;
+      width: 100%;
+      border: 1px solid #334155;
+      text-align: center;
+    }
+    .modal h2 { margin-top: 0; color: var(--warning); }
+    .modal-actions { display: flex; gap: 12px; justify-content: center; margin-top: 20px; }
+    .badge {
+      font-size: 0.75rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #334155;
+      margin-left: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Marcador de Partida</h1>
+
+    <!-- CONFIGURACIÓN -->
+    <div id="setupSection">
+      <div class="setup-group">
+        <input type="number" id="limitInput" value="100" min="1" placeholder="Límite de puntos (ej. 100)" />
+      </div>
+      <div class="setup-group">
+        <input type="text" id="playerNameInput" placeholder="Nombre del jugador..." />
+        <button onclick="addPlayer()">Agregar</button>
+      </div>
+      <ul class="player-list" id="setupPlayerList"></ul>
+      <button class="success" style="width: 100%;" onclick="startGame()">Comenzar Partida</button>
+    </div>
+
+    <!-- PARTIDA EN CURSO -->
+    <div id="gameSection" class="hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <span style="color:var(--muted);">Límite: <strong id="displayLimit" style="color:var(--text);">100</strong> pts</span>
+        <span style="color:var(--muted);">Modo: <strong id="displayMode" style="color:var(--accent);">Multijugador</strong></span>
+      </div>
+
+      <ul class="player-list" id="scoreboard"></ul>
+
+      <div id="roundInputsContainer" style="margin-top:20px; border-top:1px solid #334155; padding-top:16px;">
+        <h3 style="margin-top:0; font-size:1.1rem;">Sumar puntos de la ronda</h3>
+        <div id="roundInputs"></div>
+        <button style="width:100%; margin-top:10px;" onclick="submitRound()">Aplicar Ronda</button>
+      </div>
+
+      <div id="winnerBanner" class="hidden" style="text-align:center; padding:20px; background:#052e16; border:1px solid var(--success); border-radius:12px; margin-top:16px;">
+        <h2 style="margin:0 0 8px 0; color:var(--success);">¡Partida Finalizada!</h2>
+        <p id="winnerText" style="margin:0; font-size:1.1rem;"></p>
+      </div>
+
+      <button class="secondary" style="width:100%; margin-top:16px;" onclick="resetGame()">Nueva Partida</button>
+    </div>
+  </div>
+
+  <!-- MODAL DECISIÓN DEL ANFITRIÓN -->
+  <div id="reentryModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <h2>¡Límite Superado!</h2>
+      <p id="reentryMessage"></p>
+      <div class="modal-actions">
+        <button class="success" onclick="resolveReentry(true)">Sí, permitir volver</button>
+        <button class="danger" onclick="resolveReentry(false)">No, eliminar</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let players = [];
+    let pointLimit = 100;
+    let initialPlayerCount = 0;
+    let pendingEliminations = [];
+    let currentCandidate = null;
+
+    document.getElementById('playerNameInput').addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') addPlayer();
+    });
+
+    function addPlayer() {
+      const input = document.getElementById('playerNameInput');
+      const name = input.value.trim();
+      if (!name) return;
+      players.push({ id: Date.now() + Math.random(), name, points: 0, eliminated: false, reentered: 0 });
+      input.value = '';
+      renderSetupList();
+    }
+
+    function removePlayer(id) {
+      players = players.filter(p => p.id !== id);
+      renderSetupList();
+    }
+
+    function renderSetupList() {
+      const list = document.getElementById('setupPlayerList');
+      list.innerHTML = players.map(p => `
+        <li class="player-item">
+          <span>${p.name}</span>
+          <button class="danger" style="padding:4px 10px; font-size:0.85rem;" onclick="removePlayer(${p.id})">Quitar</button>
+        </li>
+      `).join('');
+    }
+
+    function startGame() {
+      if (players.length < 2) {
+        alert('Agrega al menos 2 jugadores para iniciar.');
+        return;
+      }
+      pointLimit = parseInt(document.getElementById('limitInput').value, 10) || 100;
+      initialPlayerCount = players.length;
+
+      document.getElementById('displayLimit').textContent = pointLimit;
+      document.getElementById('displayMode').textContent = initialPlayerCount === 2 ? '1 vs 1 (Sin reenganche)' : `${initialPlayerCount} Jugadores`;
+
+      document.getElementById('setupSection').classList.add('hidden');
+      document.getElementById('gameSection').classList.remove('hidden');
+      renderGame();
+    }
+
+    function renderGame() {
+      const scoreboard = document.getElementById('scoreboard');
+      scoreboard.innerHTML = players.map(p => `
+        <li class="player-item ${p.eliminated ? 'eliminated' : ''}">
+          <div>
+            <strong>${p.name}</strong>
+            ${p.reentered > 0 ? `<span class="badge">Reenganchado x${p.reentered}</span>` : ''}
+          </div>
+          <span style="font-size:1.2rem; font-weight:700;">${p.points} pts</span>
+        </li>
+      `).join('');
+
+      const activePlayers = players.filter(p => !p.eliminated);
+      const roundInputs = document.getElementById('roundInputs');
+      roundInputs.innerHTML = activePlayers.map(p => `
+        <div class="round-row">
+          <label for="pts_${p.id}">${p.name}</label>
+          <input type="number" id="pts_${p.id}" value="0" />
+        </div>
+      `).join('');
+    }
+
+    function submitRound() {
+      const activeBefore = players.filter(p => !p.eliminated);
+      activeBefore.forEach(p => {
+        const val = parseInt(document.getElementById(`pts_${p.id}`).value, 10) || 0;
+        p.points += val;
+      });
+
+      // Detectar quiénes superaron el límite en esta ronda
+      pendingEliminations = activeBefore.filter(p => p.points > pointLimit);
+      // Ordenar de menor a mayor exceso para procesarlos en orden
+      pendingEliminations.sort((a, b) => a.points - b.points);
+
+      processNextElimination();
+    }
+
+    function processNextElimination() {
+      // Quienes siguen sin pasarse del límite actualmente
+      const safePlayers = players.filter(p => !p.eliminated && p.points <= pointLimit);
+
+      if (pendingEliminations.length === 0) {
+        renderGame();
+        checkWinner();
+        return;
+      }
+
+      currentCandidate = pendingEliminations.shift();
+
+      // REGLA: Si es 1 vs 1 inicial O si solo queda 1 jugador (o ninguno) sin pasarse, NO puede volver
+      const isOneVsOne = initialPlayerCount === 2;
+      const onlyOneLeft = safePlayers.length <= 1;
+
+      if (isOneVsOne || onlyOneLeft) {
+        currentCandidate.eliminated = true;
+        processNextElimination();
+      } else {
+        // Puntaje más alto entre los que siguen activos sin haberse pasado
+        const highestSafeScore = Math.max(...safePlayers.map(p => p.points));
+        currentCandidate.proposedReentryScore = highestSafeScore;
+
+        document.getElementById('reentryMessage').innerHTML = `
+          <strong>${currentCandidate.name}</strong> llegó a <strong>${currentCandidate.points} pts</strong> y superó el límite (${pointLimit}).<br><br>
+          ¿El anfitrión permite que vuelva con <strong>${highestSafeScore} pts</strong> (el puntaje más alto sin pasarse)?
+        `;
+        document.getElementById('reentryModal').classList.remove('hidden');
+      }
+    }
+
+    function resolveReentry(allowed) {
+      document.getElementById('reentryModal').classList.add('hidden');
+      if (allowed) {
+        currentCandidate.points = currentCandidate.proposedReentryScore;
+        currentCandidate.reentered += 1;
+      } else {
+        currentCandidate.eliminated = true;
+      }
+      currentCandidate = null;
+      processNextElimination();
+    }
+
+    function checkWinner() {
+      const remaining = players.filter(p => !p.eliminated);
+      if (remaining.length <= 1) {
+        document.getElementById('roundInputsContainer').classList.add('hidden');
+        const banner = document.getElementById('winnerBanner');
+        banner.classList.remove('hidden');
+        if (remaining.length === 1) {
+          document.getElementById('winnerText').textContent = `Ganador: ${remaining[0].name} con ${remaining[0].points} puntos.`;
+        } else {
+          document.getElementById('winnerText').textContent = `Todos los jugadores superaron el límite al mismo tiempo.`;
+        }
+      }
+    }
+
+    function resetGame() {
+      players = [];
+      pendingEliminations = [];
+      currentCandidate = null;
+      document.getElementById('winnerBanner').classList.add('hidden');
+      document.getElementById('roundInputsContainer').classList.remove('hidden');
+      document.getElementById('gameSection').classList.add('hidden');
+      document.getElementById('setupSection').classList.remove('hidden');
+      renderSetupList();
+    }
+  </script>
+</body>
+</html>
